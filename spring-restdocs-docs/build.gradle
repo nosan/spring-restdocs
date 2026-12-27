@@ -124,6 +124,10 @@ tasks.named("antora") {
 	inputs.files(zipRootAggregateContent).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName(zipRootAggregateContent.name);
 }
 
+tasks.named("compileTestJava") {
+	options.compilerArgumentProviders.add({ ["-parameters"] } as CommandLineArgumentProvider)
+}
+
 tasks.named("test") {
 	enabled = false
 }

@@ -17,9 +17,12 @@ import java.util.Map.Entry;
 
 import jakarta.validation.GroupSequence;
 import jakarta.validation.Payload;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Null;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.groups.Default;
 import org.assertj.core.api.Condition;
@@ -199,6 +202,90 @@ class ValidatorConstraintResolverTests {
 		assertThat(resolver.resolveForProperty("none", ConstrainedFields.class)).isEmpty();
 	}
 
+	@Test
+	void methodParameterConstraints() {
+		Class<?>[] parameterTypes = { int.class, String.class, String.class };
+		assertThat(this.resolver.resolveForParameter(0, "search", parameterTypes, ConstrainedMethods.class))
+			.singleElement()
+			.is(constraint(Min.class).config("value", 1L));
+		assertThat(this.resolver.resolveForParameter(1, "search", parameterTypes, ConstrainedMethods.class))
+			.singleElement()
+			.is(constraint(Pattern.class));
+		assertThat(this.resolver.resolveForParameter(2, "search", parameterTypes, ConstrainedMethods.class)).isEmpty();
+	}
+
+	@Test
+	void methodParameterConstraintsByName() {
+		Class<?>[] parameterTypes = { int.class, String.class, String.class };
+		assertThat(this.resolver.resolveForParameter("limit", "search", parameterTypes, ConstrainedMethods.class))
+			.singleElement()
+			.is(constraint(Min.class).config("value", 1L));
+		assertThat(this.resolver.resolveForParameter("id", "search", parameterTypes, ConstrainedMethods.class))
+			.singleElement()
+			.is(constraint(Pattern.class));
+		assertThat(this.resolver.resolveForParameter("sort", "search", parameterTypes, ConstrainedMethods.class))
+			.isEmpty();
+	}
+
+	@Test
+	void methodParameterConstraintsWithoutParameterTypes() {
+		assertThat(this.resolver.resolveForParameter(0, "save", ConstrainedMethods.class)).hasSize(2);
+		assertThat(this.resolver.resolveForParameter("id", "save", ConstrainedMethods.class)).hasSize(2);
+	}
+
+	@Test
+	void methodParameterConstraintsOfOverloadedMethod() {
+		assertThat(
+				this.resolver.resolveForParameter(0, "search", new Class<?>[] { long.class }, ConstrainedMethods.class))
+			.singleElement()
+			.is(constraint(Max.class).config("value", 100L));
+	}
+
+	@Test
+	void methodParameterConstraintsOfInheritedMethod() {
+		assertThat(this.resolver.resolveForParameter(0, "search", new Class<?>[] { long.class },
+				ExtendedConstrainedMethods.class))
+			.singleElement()
+			.is(constraint(Max.class).config("value", 100L));
+	}
+
+	@Test
+	void noMethodParameterConstraintsForUnconstrainedMethod() {
+		assertThat(this.resolver.resolveForParameter(0, "unconstrained", new Class<?>[] { String.class },
+				ConstrainedMethods.class))
+			.isEmpty();
+	}
+
+	@Test
+	void noMethodParameterConstraintsForUnknownMethod() {
+		assertThat(
+				this.resolver.resolveForParameter(0, "serach", new Class<?>[] { long.class }, ConstrainedMethods.class))
+			.isEmpty();
+	}
+
+	@Test
+	void methodParameterConstraintsWithGroups() {
+		Class<?>[] parameterTypes = { Long.class };
+		assertThat(this.resolver.resolveForParameter(0, "save", parameterTypes, ConstrainedMethods.class)).hasSize(2);
+		assertThat(this.resolver.withConstraints(ValidatorConstraintLookup.inGroups(OnCreate.class))
+			.resolveForParameter("id", "save", parameterTypes, ConstrainedMethods.class)).singleElement()
+			.is(constraint(NotNull.class));
+		assertThat(this.resolver.withConstraints(ValidatorConstraintLookup.inGroups(OnEdit.class))
+			.resolveForParameter(0, "save", parameterTypes, ConstrainedMethods.class)).singleElement()
+			.is(constraint(Null.class));
+	}
+
+	@Test
+	void methodParameterWithInvalidIndexIsRejected() {
+		Class<?>[] parameterTypes = { Long.class };
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> this.resolver.resolveForParameter(1, "save", parameterTypes, ConstrainedMethods.class))
+			.withMessage("'parameterIndex' 1 is out of range for method 'save' with 1 parameter(s)");
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> this.resolver.resolveForParameter(-1, "save", parameterTypes, ConstrainedMethods.class))
+			.withMessage("'parameterIndex' -1 is out of range for method 'save' with 1 parameter(s)");
+	}
+
 	private ConstraintCondition constraint(final Class<? extends Annotation> annotation) {
 		return new ConstraintCondition(annotation);
 	}
@@ -242,6 +329,26 @@ class ValidatorConstraintResolverTests {
 		@NotNull
 		@Size(min = 1, groups = OnCreate.class)
 		private @Nullable String name;
+
+	}
+
+	static class ConstrainedMethods {
+
+		void search(@Min(1) int limit, @Pattern(regexp = "^[A-Z0-9_-]+$") String id, String sort) {
+		}
+
+		void search(@Max(100) long limit) {
+		}
+
+		void save(@NotNull(groups = OnCreate.class) @Null(groups = OnEdit.class) Long id) {
+		}
+
+		void unconstrained(String value) {
+		}
+
+	}
+
+	static final class ExtendedConstrainedMethods extends ConstrainedMethods {
 
 	}
 

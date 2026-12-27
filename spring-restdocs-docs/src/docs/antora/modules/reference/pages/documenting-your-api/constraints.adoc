@@ -18,16 +18,41 @@ The {samples}/restful-notes-spring-hateoas/src/test/java/com/example/notes/ApiDo
 == Finding Constraints
 
 By default, constraints are found by using a Bean Validation `Validator`.
-Currently, only property constraints are supported.
-You can customize the `Validator` that is used by creating `ConstraintDescriptions` with a custom `ValidatorConstraintResolver` instance.
-To take complete control of constraint resolution, you can use your own implementation of `ConstraintResolver`.
+Constraints on properties and on <<documenting-your-api.constraints.method-parameters, method parameters>> are supported.
+You can customize the `Validator` that is used by creating `ConstraintDescriptions` or javadoc:org.springframework.restdocs.constraints.MethodConstraintDescriptions[] with a custom javadoc:org.springframework.restdocs.constraints.ValidatorConstraintResolver[] instance.
+To take complete control of constraint resolution, you can use your own implementation of javadoc:org.springframework.restdocs.constraints.ConstraintResolver[] or javadoc:org.springframework.restdocs.constraints.MethodConstraintResolver[].
+
+
+
+[[documenting-your-api.constraints.method-parameters]]
+== Method Parameter Constraints
+
+You can also describe the constraints on a method's parameters, for example the request parameters of a controller method.
+Create an instance of javadoc:org.springframework.restdocs.constraints.MethodConstraintDescriptions[] for the method, then get the descriptions for one of its parameters, as shown in the following example:
+
+include-code::MethodParameterConstraints[]
+<1> Create an instance of `MethodConstraintDescriptions` for the `search` method of the `UserController` class.
+<2> Get the descriptions of the constraints on the method's `limit` parameter.
+This list contains two descriptions: one for the `Min` constraint and one for the `Max` constraint.
+
+NOTE: Identifying a parameter by its name requires the method's parameter names to be available at runtime.
+For Java, compile with `-parameters`, which Spring Boot's Gradle and Maven plugins configure automatically.
+For Kotlin, add `kotlin-reflect` to the classpath.
+
+The method can be declared by the class or by one of its supertypes.
+If the method is overloaded, specify its parameter types as well as its name, for example `new MethodConstraintDescriptions(UserController.class, "search", String.class, int.class)`.
+
+A parameter can be identified by its name, using javadoc:org.springframework.restdocs.constraints.MethodConstraintDescriptions#descriptionsForParameter(java.lang.String)[`descriptionsForParameter(String)`], or by its zero-based index, using javadoc:org.springframework.restdocs.constraints.MethodConstraintDescriptions#descriptionsForParameter(int)[`descriptionsForParameter(int)`].
+The name is the one in the method's declaration, not the name of the request parameter.
+For example, for `search(@RequestParam("q") String query)`, use `descriptionsForParameter("query")` or `descriptionsForParameter(0)`, not `descriptionsForParameter("q")`.
+If the method's parameter names are not available at runtime, use the index.
 
 
 
 [[documenting-your-api.constraints.groups]]
 == Validation Groups
 
-By default, all of a property's constraints are described, irrespective of their validation groups.
+By default, all of a property's or method parameter's constraints are described, irrespective of their validation groups.
 To describe only the constraints in particular groups, create a javadoc:org.springframework.restdocs.constraints.ValidatorConstraintResolver[] for those groups, as shown in the following example:
 
 include-code::ValidationGroups[]
@@ -40,6 +65,7 @@ javadoc:org.springframework.restdocs.constraints.ValidatorConstraintLookup#inGro
 When no groups are specified, Bean Validation validates the constraints in its javadoc:{jakarta-bean-validation-api}/jakarta.validation.groups.Default[] group.
 To describe only those constraints, use `ValidatorConstraintLookup.inGroups(Default.class)`.
 A single `ValidatorConstraintResolver` can be used to create a resolver for each set of groups, as its javadoc:org.springframework.restdocs.constraints.ValidatorConstraintResolver#withConstraints(org.springframework.restdocs.constraints.ValidatorConstraintLookup)[`withConstraints`] method returns a new resolver that uses the same `Validator`.
+These resolvers can also be used with javadoc:org.springframework.restdocs.constraints.MethodConstraintDescriptions[] to describe the constraints on method parameters in particular groups.
 
 For complete control, use your own javadoc:org.springframework.restdocs.constraints.ValidatorConstraintLookup[] implementation.
 It is an interface that is given the Bean Validation javadoc:{jakarta-bean-validation-api}/jakarta.validation.metadata.ElementDescriptor[] of the element whose constraints are being resolved.

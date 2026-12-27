@@ -47,5 +47,6 @@ dependencies {
 }
 
 tasks.named("compileTestJava") {
+	options.compilerArgumentProviders.add({ ["-parameters"] } as CommandLineArgumentProvider)
 	options.nullability.checking = "tests"
 }

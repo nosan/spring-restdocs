@@ -14,26 +14,28 @@ import jakarta.validation.ValidatorFactory;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.metadata.BeanDescriptor;
 import jakarta.validation.metadata.ConstraintDescriptor;
-import jakarta.validation.metadata.PropertyDescriptor;
+import jakarta.validation.metadata.ElementDescriptor;
+import jakarta.validation.metadata.MethodDescriptor;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.Assert;
 
 /**
- * A {@link ConstraintResolver} that uses a Bean Validation {@link Validator} to resolve
- * constraints. The name of the constraint is the fully-qualified class name of the
- * constraint annotation. For example, a {@link NotNull} constraint will be named
- * {@code jakarta.validation.constraints.NotNull}.
+ * A {@link ConstraintResolver} and {@link MethodConstraintResolver} that uses a Bean
+ * Validation {@link Validator} to resolve constraints. The name of the constraint is the
+ * fully-qualified class name of the constraint annotation. For example, a {@link NotNull}
+ * constraint will be named {@code jakarta.validation.constraints.NotNull}.
  * <p>
- * By default, all of a property's constraints are resolved, irrespective of their
- * validation groups. Use {@link #withConstraints(ValidatorConstraintLookup)} to control
- * which constraints are resolved, for example with
- * {@link ValidatorConstraintLookup#inGroups} to resolve only the constraints in
- * particular validation groups.
+ * Constraints can be resolved for a property or for a method parameter. By default, all
+ * of an element's constraints are resolved, irrespective of their validation groups. Use
+ * {@link #withConstraints(ValidatorConstraintLookup)} to control which constraints are
+ * resolved, for example with {@link ValidatorConstraintLookup#inGroups} to resolve only
+ * the constraints in particular validation groups.
  *
  * @author Andy Wilkinson
  *
  */
-public class ValidatorConstraintResolver implements ConstraintResolver {
+public class ValidatorConstraintResolver implements ConstraintResolver, MethodConstraintResolver {
 
 	private final Validator validator;
 
@@ -67,7 +69,7 @@ public class ValidatorConstraintResolver implements ConstraintResolver {
 	/**
 	 * Returns a new {@code ValidatorConstraintResolver} that uses the same
 	 * {@link Validator} as this resolver and the given {@link ValidatorConstraintLookup}
-	 * to find a property's constraints. The lookup replaces any lookup that this resolver
+	 * to find an element's constraints. The lookup replaces any lookup that this resolver
 	 * was configured with.
 	 * @param lookup the constraint lookup
 	 * @return the new resolver
@@ -82,11 +84,44 @@ public class ValidatorConstraintResolver implements ConstraintResolver {
 
 	@Override
 	public List<Constraint> resolveForProperty(String property, Class<?> clazz) {
-		List<Constraint> constraints = new ArrayList<>();
 		BeanDescriptor beanDescriptor = this.validator.getConstraintsForClass(clazz);
-		PropertyDescriptor propertyDescriptor = beanDescriptor.getConstraintsForProperty(property);
-		if (propertyDescriptor != null) {
-			for (ConstraintDescriptor<?> constraintDescriptor : this.lookup.lookup(propertyDescriptor)) {
+		return resolve(beanDescriptor.getConstraintsForProperty(property));
+	}
+
+	/**
+	 * Resolves and returns the constraints for the parameter at the given
+	 * {@code parameterIndex} of the method with the given {@code methodName} and
+	 * {@code parameterTypes} that is declared by the given {@code clazz} or one of its
+	 * supertypes. If the parameter has no constraints, or there is no such method, an
+	 * empty list is returned.
+	 * @param parameterIndex the index of the parameter
+	 * @param methodName the name of the method
+	 * @param parameterTypes the parameter types of the method
+	 * @param clazz the class
+	 * @return the list of constraints, never {@code null}
+	 * @since 4.2.0
+	 * @see BeanDescriptor#getConstraintsForMethod(String, Class...)
+	 */
+	@Override
+	public List<Constraint> resolveForParameter(int parameterIndex, String methodName, Class<?>[] parameterTypes,
+			Class<?> clazz) {
+		Assert.notNull(methodName, "'methodName' must not be null");
+		Assert.notNull(parameterTypes, "'parameterTypes' must not be null");
+		Assert.noNullElements(parameterTypes, "'parameterTypes' must not contain null elements");
+		Assert.notNull(clazz, "'clazz' must not be null");
+		Assert.isTrue(parameterIndex >= 0 && parameterIndex < parameterTypes.length,
+				() -> "'parameterIndex' " + parameterIndex + " is out of range for method '" + methodName + "' with "
+						+ parameterTypes.length + " parameter(s)");
+		BeanDescriptor beanDescriptor = this.validator.getConstraintsForClass(clazz);
+		MethodDescriptor methodDescriptor = beanDescriptor.getConstraintsForMethod(methodName, parameterTypes);
+		return resolve(
+				(methodDescriptor != null) ? methodDescriptor.getParameterDescriptors().get(parameterIndex) : null);
+	}
+
+	private List<Constraint> resolve(@Nullable ElementDescriptor descriptor) {
+		List<Constraint> constraints = new ArrayList<>();
+		if (descriptor != null) {
+			for (ConstraintDescriptor<?> constraintDescriptor : this.lookup.lookup(descriptor)) {
 				constraints.add(new Constraint(constraintDescriptor.getAnnotation().annotationType().getName(),
 						constraintDescriptor.getAttributes()));
 			}
